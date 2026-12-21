@@ -10,6 +10,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ARTIFACTS_DIR = BASE_DIR / 'artifacts'
 
 MODEL_SOURCE = os.getenv('MODEL_SOURCE', 'local')
+MODEL_VERSION = 'local'
 
 
 if MODEL_SOURCE == 'mlflow':
@@ -26,6 +27,7 @@ if MODEL_SOURCE == 'mlflow':
         'salary_prediction_model',
         'champion'
     )
+    MODEL_VERSION = str(model_version.version)
 
     model = mlflow.catboost.load_model(
         f'models:/salary_prediction_model/{model_version.version}'
