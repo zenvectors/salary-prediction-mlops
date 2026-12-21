@@ -1,0 +1,19 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t salary-service .
+
+      - name: Run tests
+        run: docker run --rm -e MODEL_SOURCE=local salary-service python -m pytest tests -v

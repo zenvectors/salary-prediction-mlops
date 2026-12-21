@@ -1,0 +1,23 @@
+services:
+  airflow:
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
+    image: salary-airflow:latest
+    container_name: salary-airflow
+    command: standalone
+
+    ports:
+      - "8080:8080"
+
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      MLFLOW_TRACKING_URI: "http://host.docker.internal:5000"
+
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./:/opt/airflow/project
+      - airflow_data:/opt/airflow
+
+volumes:
+  airflow_data:

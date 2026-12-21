@@ -1,0 +1,15 @@
+.git
+__pycache__
+**/__pycache__
+.pytest_cache
+.ipynb_checkpoints
+catboost_info
+companies
+jobs
+mappings
+postings.csv
+*.ipynb
+.venv
+mlartifacts
+mlflow.db
+pipeline_runs
