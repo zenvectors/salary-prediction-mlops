@@ -1,0 +1,2 @@
+# Preserve the exact bytes of the fixed evaluation dataset across platforms.
+eval/cases.jsonl -text

@@ -2,9 +2,11 @@ import logging
 import json
 import time
 import uuid
+import hashlib
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from pydantic import BaseModel
+from src.schema import Vacancy
 
 from src.predict import (
     predict_salary,
@@ -27,22 +29,19 @@ metrics = {
 }
 
 
-class Vacancy(BaseModel):
-    title: str
-    location: str | None = None
-    company_name: str | None = None
-    formatted_experience_level: str | None = None
-    formatted_work_type: str | None = None
-    remote_allowed: int = 0
-    company_size: float | None = None
-    company_industry: str | None = None
-    speciality: str | None = None
-    employee_count: float | None = None
-    follower_count: float | None = None
-    job_industry: str | None = None
-    skill_name: str | None = None
-    benefits: str | None = None
-    benefits_count: float | None = None
+def version_id():
+    if MODEL_SOURCE == 'mlflow':
+        return str(MODEL_VERSION)
+    # Hash both artifacts: a model and its preprocessor together define the release.
+    digest = hashlib.sha256()
+    for name in ('best_model.cbm', 'preprocessor.joblib'):
+        with (Path(__file__).resolve().parent / 'artifacts' / name).open('rb') as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b''):
+                digest.update(chunk)
+    return 'local-' + digest.hexdigest()[:12]
+
+
+RELEASE_VERSION = version_id()
 
 
 @app.middleware('http')
@@ -51,6 +50,7 @@ async def monitor_requests(request: Request, call_next):
         return await call_next(request)
 
     request_id = str(uuid.uuid4())
+    request.state.request_id = request_id
     start = time.perf_counter()
     metrics['requests'] += 1
     status_code = 500
@@ -74,14 +74,20 @@ async def monitor_requests(request: Request, call_next):
             'endpoint': '/predict',
             'status_code': status_code,
             'latency_ms': round(latency, 2),
+            'predicted_salary': getattr(request.state, 'predicted_salary', None),
             'model_source': MODEL_SOURCE,
-            'model_version': MODEL_VERSION
+            'model_version': RELEASE_VERSION
         }))
 
 
 @app.get('/health')
 def health():
     return {'status': 'ok'}
+
+
+@app.get('/version')
+def version():
+    return {'model_source': MODEL_SOURCE, 'model_version': RELEASE_VERSION}
 
 
 @app.get('/metrics')
@@ -91,7 +97,7 @@ def get_metrics():
 
     return {
         'model_source': MODEL_SOURCE,
-        'model_version': MODEL_VERSION,
+        'model_version': RELEASE_VERSION,
         'requests': requests,
         'successful_predictions': successful,
         'errors': metrics['errors'],
@@ -108,13 +114,16 @@ def get_metrics():
 
 
 @app.post('/predict')
-async def predict(vacancy: Vacancy):
+async def predict(vacancy: Vacancy, request: Request):
     salary = predict_salary(vacancy.model_dump())
 
+    request.state.predicted_salary = round(salary, 2)
     metrics['successful_predictions'] += 1
     metrics['total_predicted_salary'] += salary
 
     return {
         'predicted_salary': round(salary, 2),
-        'currency': 'USD'
+        'currency': 'USD',
+        'model_version': RELEASE_VERSION,
+        'request_id': request.state.request_id
     }
